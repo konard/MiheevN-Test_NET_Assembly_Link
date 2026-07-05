@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/DynamicPlugin.Contracts/DynamicPlugin.Contracts.csproj" />
+    <Project Path="src/PluginHost/PluginHost.csproj" />
+  </Folder>
+  <Folder Name="/src/Plugins/">
+    <Project Path="src/Plugins/GreetingPlugin/GreetingPlugin.csproj" />
+    <Project Path="src/Plugins/TimePlugin/TimePlugin.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PluginHost.Tests/PluginHost.Tests.csproj" />
+  </Folder>
+</Solution>

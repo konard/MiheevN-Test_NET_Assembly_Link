@@ -1,0 +1,14 @@
+<Project>
+  <PropertyGroup>
+    <RepositoryRoot>$([MSBuild]::EnsureTrailingSlash('$(MSBuildThisFileDirectory)'))</RepositoryRoot>
+    <PluginFeedDirectory>$(RepositoryRoot)artifacts/plugin-feed</PluginFeedDirectory>
+  </PropertyGroup>
+
+  <Target Name="CopyDynamicPluginToFeed" AfterTargets="Build" Condition="'$(IsDynamicPlugin)' == 'true' and '$(TargetPath)' != ''">
+    <MakeDir Directories="$(PluginFeedDirectory)" />
+    <Copy
+      SourceFiles="$(TargetPath)"
+      DestinationFiles="$(PluginFeedDirectory)/$(AssemblyName).plugin.dll"
+      SkipUnchangedFiles="true" />
+  </Target>
+</Project>
