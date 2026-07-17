@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.Loader;
 using TestNetAssemblyLink.PluginHost;
 
 var tests = new (string Name, Func<Task> Run)[]
@@ -5,7 +7,12 @@ var tests = new (string Name, Func<Task> Run)[]
     ("хост не ссылается на конкретные плагины", HostProjectDoesNotReferenceConcretePlugins),
     ("сборка создает внешний каталог пакетов плагинов", PluginFeedContainsBuiltPackages),
     ("плагины загружаются из байтов в памяти", PluginsLoadFromMemoryAndExposeUi),
-    ("автоматический режим хоста показывает UI модулей", HostAutoModeRendersLoadedModules)
+    ("выгруженный контекст освобождается при сохраненном дескрипторе", DisposedPluginReleasesLoadContext),
+    ("каталог выгружает выбранный плагин по идентификатору", CatalogUnloadsSelectedPlugin),
+    ("ошибка обновления сохраняет работающие плагины", FailedRefreshKeepsWorkingPlugins),
+    ("автоматический режим хоста показывает UI модулей", HostAutoModeRendersLoadedModules),
+    ("режимы хоста безопасно сообщают о поврежденном пакете", HostModesReportBrokenPackage),
+    ("интерактивный режим загружает и выгружает плагины", HostInteractiveModeLoadsAndUnloadsModules)
 };
 
 var failures = new List<string>();
@@ -104,6 +111,76 @@ static async Task PluginsLoadFromMemoryAndExposeUi()
     }
 }
 
+static async Task DisposedPluginReleasesLoadContext()
+{
+    var source = new FilePluginPackageSource(RepositoryPaths.DefaultPluginFeedDirectory());
+    var packages = await source.DownloadPackagesAsync();
+    var unloadedPlugin = LoadDisposeAndReleaseContext(packages[0]);
+
+    for (var attempt = 0; attempt < 10 && unloadedPlugin.LoadContextReference.IsAlive; attempt++)
+    {
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+    }
+
+    Assert.False(unloadedPlugin.LoadContextReference.IsAlive, "Collectible AssemblyLoadContext должен освобождаться после Dispose, даже если дескриптор LoadedPlugin остается достижимым.");
+    GC.KeepAlive(unloadedPlugin.Plugin);
+}
+
+[MethodImpl(MethodImplOptions.NoInlining)]
+static (LoadedPlugin Plugin, WeakReference LoadContextReference) LoadDisposeAndReleaseContext(PluginPackage package)
+{
+    var loadedPlugin = new InMemoryPluginLoader().Load(package);
+    var loadContext = AssemblyLoadContext.GetLoadContext(loadedPlugin.Instance.GetType().Assembly)
+        ?? throw new InvalidOperationException("Контекст загрузки плагина не найден.");
+    var loadContextReference = new WeakReference(loadContext);
+
+    loadedPlugin.Dispose();
+
+    return (loadedPlugin, loadContextReference);
+}
+
+static async Task FailedRefreshKeepsWorkingPlugins()
+{
+    var fileSource = new FilePluginPackageSource(RepositoryPaths.DefaultPluginFeedDirectory());
+    var validPackages = await fileSource.DownloadPackagesAsync();
+    var source = new MutablePluginPackageSource(validPackages.Take(1).ToArray());
+    using var catalog = new PluginCatalog(source, new InMemoryPluginLoader());
+
+    var originalPlugin = (await catalog.RefreshAsync()).Single();
+    source.Packages = new[]
+    {
+        validPackages[1],
+        new PluginPackage("broken", "broken.plugin.dll", [0x00, 0x01, 0x02])
+    };
+
+    await Assert.ThrowsAsync<BadImageFormatException>(() => catalog.RefreshAsync());
+
+    Assert.Same(originalPlugin, catalog.LoadedPlugins.Single());
+    Assert.False(string.IsNullOrWhiteSpace(originalPlugin.Render().Title), "Исходный плагин должен продолжать работать после неудачного обновления.");
+
+    source.Packages = new[] { validPackages[1], validPackages[1] };
+    await Assert.ThrowsAsync<InvalidOperationException>(() => catalog.RefreshAsync());
+
+    Assert.Same(originalPlugin, catalog.LoadedPlugins.Single());
+    Assert.False(string.IsNullOrWhiteSpace(originalPlugin.Render().Title), "Исходный плагин должен продолжать работать после получения повторяющегося идентификатора.");
+}
+
+static async Task CatalogUnloadsSelectedPlugin()
+{
+    var source = new FilePluginPackageSource(RepositoryPaths.DefaultPluginFeedDirectory());
+    using var catalog = new PluginCatalog(source, new InMemoryPluginLoader());
+    var loadedPlugins = await catalog.RefreshAsync();
+    var greetingPlugin = loadedPlugins.Single(plugin => plugin.PluginId == "greeting");
+
+    Assert.True(catalog.Unload("GREETING"), "Каталог должен находить идентификатор без учета регистра.");
+    Assert.Equal(1, catalog.LoadedPlugins.Count);
+    Assert.True(greetingPlugin.IsDisposed, "Дескриптор выгруженного плагина должен быть закрыт.");
+    Assert.Throws<ObjectDisposedException>(() => greetingPlugin.Render());
+    Assert.False(catalog.Unload("greeting"), "Повторная выгрузка отсутствующего плагина должна вернуть false.");
+}
+
 static async Task HostAutoModeRendersLoadedModules()
 {
     var feedDirectory = RepositoryPaths.DefaultPluginFeedDirectory();
@@ -125,6 +202,75 @@ static async Task HostAutoModeRendersLoadedModules()
     {
         Console.SetOut(originalOut);
     }
+}
+
+static async Task HostInteractiveModeLoadsAndUnloadsModules()
+{
+    var feedDirectory = RepositoryPaths.DefaultPluginFeedDirectory();
+    var originalIn = Console.In;
+    var originalOut = Console.Out;
+    using var reader = new StringReader("load\nunload greeting\nunload-all\nexit\n");
+    using var writer = new StringWriter();
+
+    try
+    {
+        Console.SetIn(reader);
+        Console.SetOut(writer);
+        var exitCode = await HostApplication.RunAsync(new[] { "--feed", feedDirectory });
+
+        Assert.Equal(0, exitCode);
+        var output = writer.ToString();
+        Assert.Contains("Загружено модулей: 2", output);
+        Assert.Contains("Плагин `greeting` выгружен.", output);
+        Assert.Contains("Все плагины выгружены.", output);
+    }
+    finally
+    {
+        Console.SetIn(originalIn);
+        Console.SetOut(originalOut);
+    }
+}
+
+static async Task HostModesReportBrokenPackage()
+{
+    var feedDirectory = Path.Combine(Path.GetTempPath(), $"plugin-host-broken-feed-{Guid.NewGuid():N}");
+    Directory.CreateDirectory(feedDirectory);
+    await File.WriteAllBytesAsync(Path.Combine(feedDirectory, "broken.plugin.dll"), [0x00, 0x01, 0x02]);
+
+    var originalIn = Console.In;
+    var originalOut = Console.Out;
+    using var reader = new StringReader("load\nexit\n");
+    using var writer = new StringWriter();
+
+    try
+    {
+        Console.SetOut(writer);
+        var exitCode = await HostApplication.RunAsync(new[] { "--feed", feedDirectory, "--auto" });
+
+        Assert.Equal(3, exitCode);
+        Assert.Contains("Ошибка:", writer.ToString());
+
+        writer.GetStringBuilder().Clear();
+        Console.SetIn(reader);
+        var interactiveExitCode = await HostApplication.RunAsync(new[] { "--feed", feedDirectory });
+
+        Assert.Equal(0, interactiveExitCode);
+        Assert.Contains("Ошибка:", writer.ToString());
+    }
+    finally
+    {
+        Console.SetIn(originalIn);
+        Console.SetOut(originalOut);
+        Directory.Delete(feedDirectory, recursive: true);
+    }
+}
+
+sealed class MutablePluginPackageSource(IReadOnlyList<PluginPackage> packages) : IPluginPackageSource
+{
+    public IReadOnlyList<PluginPackage> Packages { get; set; } = packages;
+
+    public Task<IReadOnlyList<PluginPackage>> DownloadPackagesAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult(Packages);
 }
 
 static class Assert
@@ -151,6 +297,44 @@ static class Assert
         {
             throw new InvalidOperationException($"Ожидалось `{expected}`, получено `{actual}`.");
         }
+    }
+
+    public static void Same(object expected, object actual)
+    {
+        if (!ReferenceEquals(expected, actual))
+        {
+            throw new InvalidOperationException("Ожидалась та же ссылка на объект.");
+        }
+    }
+
+    public static async Task ThrowsAsync<TException>(Func<Task> action)
+        where TException : Exception
+    {
+        try
+        {
+            await action();
+        }
+        catch (TException)
+        {
+            return;
+        }
+
+        throw new InvalidOperationException($"Ожидалось исключение {typeof(TException).Name}.");
+    }
+
+    public static void Throws<TException>(Action action)
+        where TException : Exception
+    {
+        try
+        {
+            action();
+        }
+        catch (TException)
+        {
+            return;
+        }
+
+        throw new InvalidOperationException($"Ожидалось исключение {typeof(TException).Name}.");
     }
 
     public static void SequenceEqual<T>(IReadOnlyList<T> expected, IReadOnlyList<T> actual)
