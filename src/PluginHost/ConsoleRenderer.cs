@@ -12,6 +12,12 @@ public static class ConsoleRenderer
         Console.WriteLine();
         Console.WriteLine($"Feed по умолчанию: {defaultFeedDirectory}");
         Console.WriteLine("Плагины загружаются только из feed-каталога и читаются в память как байты.");
+        Console.WriteLine();
+        Console.WriteLine("Интерактивные команды:");
+        Console.WriteLine("  load                 - атомарно обновить плагины из feed");
+        Console.WriteLine("  unload <plugin-id>   - выгрузить один плагин");
+        Console.WriteLine("  unload-all           - выгрузить все плагины");
+        Console.WriteLine("  exit                 - завершить процесс");
     }
 
     public static void RenderStart(string feedDirectory)
@@ -20,7 +26,7 @@ public static class ConsoleRenderer
         Console.WriteLine($"Feed: {feedDirectory}");
         Console.WriteLine("На старте хост не подключает ни один UI модуль.");
         Console.WriteLine();
-        Console.WriteLine("Команды: load - загрузить плагины, help - справка, exit - выход");
+        Console.WriteLine("Команды: load, unload <plugin-id>, unload-all, help, exit");
     }
 
     public static void RenderLoadedPlugins(IReadOnlyList<LoadedPlugin> loadedPlugins)
