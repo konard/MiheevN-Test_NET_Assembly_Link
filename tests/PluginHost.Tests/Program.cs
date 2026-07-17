@@ -159,6 +159,12 @@ static async Task FailedRefreshKeepsWorkingPlugins()
 
     Assert.Same(originalPlugin, catalog.LoadedPlugins.Single());
     Assert.False(string.IsNullOrWhiteSpace(originalPlugin.Render().Title), "Исходный плагин должен продолжать работать после неудачного обновления.");
+
+    source.Packages = new[] { validPackages[1], validPackages[1] };
+    await Assert.ThrowsAsync<InvalidOperationException>(() => catalog.RefreshAsync());
+
+    Assert.Same(originalPlugin, catalog.LoadedPlugins.Single());
+    Assert.False(string.IsNullOrWhiteSpace(originalPlugin.Render().Title), "Исходный плагин должен продолжать работать после получения повторяющегося идентификатора.");
 }
 
 static async Task CatalogUnloadsSelectedPlugin()
