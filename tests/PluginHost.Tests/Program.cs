@@ -11,6 +11,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("каталог выгружает выбранный плагин по идентификатору", CatalogUnloadsSelectedPlugin),
     ("ошибка обновления сохраняет работающие плагины", FailedRefreshKeepsWorkingPlugins),
     ("автоматический режим хоста показывает UI модулей", HostAutoModeRendersLoadedModules),
+    ("режимы хоста безопасно сообщают о поврежденном пакете", HostModesReportBrokenPackage),
     ("интерактивный режим загружает и выгружает плагины", HostInteractiveModeLoadsAndUnloadsModules)
 };
 
@@ -221,6 +222,40 @@ static async Task HostInteractiveModeLoadsAndUnloadsModules()
     {
         Console.SetIn(originalIn);
         Console.SetOut(originalOut);
+    }
+}
+
+static async Task HostModesReportBrokenPackage()
+{
+    var feedDirectory = Path.Combine(Path.GetTempPath(), $"plugin-host-broken-feed-{Guid.NewGuid():N}");
+    Directory.CreateDirectory(feedDirectory);
+    await File.WriteAllBytesAsync(Path.Combine(feedDirectory, "broken.plugin.dll"), [0x00, 0x01, 0x02]);
+
+    var originalIn = Console.In;
+    var originalOut = Console.Out;
+    using var reader = new StringReader("load\nexit\n");
+    using var writer = new StringWriter();
+
+    try
+    {
+        Console.SetOut(writer);
+        var exitCode = await HostApplication.RunAsync(new[] { "--feed", feedDirectory, "--auto" });
+
+        Assert.Equal(3, exitCode);
+        Assert.Contains("Ошибка:", writer.ToString());
+
+        writer.GetStringBuilder().Clear();
+        Console.SetIn(reader);
+        var interactiveExitCode = await HostApplication.RunAsync(new[] { "--feed", feedDirectory });
+
+        Assert.Equal(0, interactiveExitCode);
+        Assert.Contains("Ошибка:", writer.ToString());
+    }
+    finally
+    {
+        Console.SetIn(originalIn);
+        Console.SetOut(originalOut);
+        Directory.Delete(feedDirectory, recursive: true);
     }
 }
 
