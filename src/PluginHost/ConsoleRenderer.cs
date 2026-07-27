@@ -2,16 +2,17 @@ namespace TestNetAssemblyLink.PluginHost;
 
 public static class ConsoleRenderer
 {
-    public static void RenderHelp(string defaultFeedDirectory)
+    public static void RenderHelp(string feedLocation)
     {
         Console.WriteLine("Динамический хост .NET 10");
         Console.WriteLine();
         Console.WriteLine("Команды запуска:");
         Console.WriteLine("  dotnet run --project src/PluginHost -- --auto");
         Console.WriteLine("  dotnet run --project src/PluginHost -- --feed <путь> --auto");
+        Console.WriteLine("  dotnet run --project src/PluginHost -- --feed-url <HTTP(S) URL индекса> --auto");
         Console.WriteLine();
-        Console.WriteLine($"Feed по умолчанию: {defaultFeedDirectory}");
-        Console.WriteLine("Плагины загружаются только из feed-каталога и читаются в память как байты.");
+        Console.WriteLine($"Текущий feed: {feedLocation}");
+        Console.WriteLine("Плагины загружаются из локального каталога или по HTTP и читаются в память как байты.");
         Console.WriteLine();
         Console.WriteLine("Интерактивные команды:");
         Console.WriteLine("  load                 - атомарно обновить плагины из feed");
@@ -20,10 +21,10 @@ public static class ConsoleRenderer
         Console.WriteLine("  exit                 - завершить процесс");
     }
 
-    public static void RenderStart(string feedDirectory)
+    public static void RenderStart(string feedLocation)
     {
         Console.WriteLine("Динамический хост .NET 10");
-        Console.WriteLine($"Feed: {feedDirectory}");
+        Console.WriteLine($"Feed: {feedLocation}");
         Console.WriteLine("На старте хост не подключает ни один UI модуль.");
         Console.WriteLine();
         Console.WriteLine("Команды: load, unload <plugin-id>, unload-all, help, exit");
