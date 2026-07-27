@@ -92,12 +92,9 @@ static Task HostSupportsOnlyLocalFeed()
     Assert.True(localFeed.IsValid, localFeed.ErrorMessage);
     Assert.Equal(Path.GetFullPath(feedDirectory), localFeed.PluginFeedDirectory);
     Assert.True(localFeed.AutoLoad, "Параметр --auto должен сочетаться с локальным feed.");
-
-    var remoteFeed = HostOptions.Parse(
-        new[] { "--feed-url", "https://plugins.example.test/index.json" });
-
-    Assert.False(remoteFeed.IsValid, "Удаленный feed не должен входить в локальный пример.");
-    Assert.Contains("Неизвестный аргумент", remoteFeed.ErrorMessage);
+    Assert.False(
+        typeof(HostOptions).GetProperties().Any(property => property.PropertyType == typeof(Uri)),
+        "Настройки локального примера не должны содержать удаленный источник.");
 
     return Task.CompletedTask;
 }

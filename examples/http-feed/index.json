@@ -1,6 +1,0 @@
-{
-  "packages": [
-    "../../artifacts/plugin-feed/GreetingPlugin.plugin.dll",
-    "../../artifacts/plugin-feed/TimePlugin.plugin.dll"
-  ]
-}
