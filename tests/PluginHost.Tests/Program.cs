@@ -6,6 +6,7 @@ var tests = new (string Name, Func<Task> Run)[]
 {
     ("хост не ссылается на конкретные плагины", HostProjectDoesNotReferenceConcretePlugins),
     ("сборка создает внешний каталог пакетов плагинов", PluginFeedContainsBuiltPackages),
+    ("хост поддерживает только локальный feed", HostSupportsOnlyLocalFeed),
     ("HTTP feed скачивает индекс и пакеты в память", HttpFeedDownloadsPackagesIntoMemory),
     ("параметры удаленного feed проверяются однозначно", RemoteFeedOptionsAreValidated),
     ("плагины загружаются из байтов в памяти", PluginsLoadFromMemoryAndExposeUi),
@@ -81,6 +82,24 @@ static Task PluginFeedContainsBuiltPackages()
     var testOutputDirectory = AppContext.BaseDirectory;
     Assert.False(File.Exists(Path.Combine(testOutputDirectory, "GreetingPlugin.dll")), "GreetingPlugin.dll не должен лежать рядом с хостом/тестовым процессом.");
     Assert.False(File.Exists(Path.Combine(testOutputDirectory, "TimePlugin.dll")), "TimePlugin.dll не должен лежать рядом с хостом/тестовым процессом.");
+
+    return Task.CompletedTask;
+}
+
+static Task HostSupportsOnlyLocalFeed()
+{
+    var feedDirectory = Path.Combine(Path.GetTempPath(), "plugin-feed");
+    var localFeed = HostOptions.Parse(new[] { "--feed", feedDirectory, "--auto" });
+
+    Assert.True(localFeed.IsValid, localFeed.ErrorMessage);
+    Assert.Equal(Path.GetFullPath(feedDirectory), localFeed.PluginFeedDirectory);
+    Assert.True(localFeed.AutoLoad, "Параметр --auto должен сочетаться с локальным feed.");
+
+    var remoteFeed = HostOptions.Parse(
+        new[] { "--feed-url", "https://plugins.example.test/index.json" });
+
+    Assert.False(remoteFeed.IsValid, "Удаленный feed не должен входить в локальный пример.");
+    Assert.Contains("Неизвестный аргумент", remoteFeed.ErrorMessage);
 
     return Task.CompletedTask;
 }
