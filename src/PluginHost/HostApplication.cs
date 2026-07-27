@@ -15,15 +15,13 @@ public static class HostApplication
 
         if (options.ShowHelp)
         {
-            ConsoleRenderer.RenderHelp(options.PluginFeedLocation);
+            ConsoleRenderer.RenderHelp(options.PluginFeedDirectory);
             return 0;
         }
 
-        using var httpClient = options.PluginFeedUrl is null ? null : new HttpClient();
-        IPluginPackageSource packageSource = options.PluginFeedUrl is null
-            ? new FilePluginPackageSource(options.PluginFeedDirectory)
-            : new HttpPluginPackageSource(httpClient!, options.PluginFeedUrl);
-        using var catalog = new PluginCatalog(packageSource, new InMemoryPluginLoader());
+        using var catalog = new PluginCatalog(
+            new FilePluginPackageSource(options.PluginFeedDirectory),
+            new InMemoryPluginLoader());
 
         if (options.AutoLoad)
         {
@@ -48,7 +46,7 @@ public static class HostApplication
         HostOptions options,
         CancellationToken cancellationToken)
     {
-        ConsoleRenderer.RenderStart(options.PluginFeedLocation);
+        ConsoleRenderer.RenderStart(options.PluginFeedDirectory);
 
         while (!cancellationToken.IsCancellationRequested)
         {
@@ -95,7 +93,7 @@ public static class HostApplication
                         break;
 
                     case "help":
-                        ConsoleRenderer.RenderHelp(options.PluginFeedLocation);
+                        ConsoleRenderer.RenderHelp(options.PluginFeedDirectory);
                         break;
 
                     case "exit":

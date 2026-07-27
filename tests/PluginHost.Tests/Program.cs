@@ -7,8 +7,6 @@ var tests = new (string Name, Func<Task> Run)[]
     ("хост не ссылается на конкретные плагины", HostProjectDoesNotReferenceConcretePlugins),
     ("сборка создает внешний каталог пакетов плагинов", PluginFeedContainsBuiltPackages),
     ("хост поддерживает только локальный feed", HostSupportsOnlyLocalFeed),
-    ("HTTP feed скачивает индекс и пакеты в память", HttpFeedDownloadsPackagesIntoMemory),
-    ("параметры удаленного feed проверяются однозначно", RemoteFeedOptionsAreValidated),
     ("плагины загружаются из байтов в памяти", PluginsLoadFromMemoryAndExposeUi),
     ("выгруженный контекст освобождается при сохраненном дескрипторе", DisposedPluginReleasesLoadContext),
     ("каталог выгружает выбранный плагин по идентификатору", CatalogUnloadsSelectedPlugin),
@@ -100,63 +98,6 @@ static Task HostSupportsOnlyLocalFeed()
 
     Assert.False(remoteFeed.IsValid, "Удаленный feed не должен входить в локальный пример.");
     Assert.Contains("Неизвестный аргумент", remoteFeed.ErrorMessage);
-
-    return Task.CompletedTask;
-}
-
-static async Task HttpFeedDownloadsPackagesIntoMemory()
-{
-    var feedDirectory = RepositoryPaths.DefaultPluginFeedDirectory();
-    var greetingBytes = await File.ReadAllBytesAsync(Path.Combine(feedDirectory, "GreetingPlugin.plugin.dll"));
-    var timeBytes = await File.ReadAllBytesAsync(Path.Combine(feedDirectory, "TimePlugin.plugin.dll"));
-    var indexUri = new Uri("https://plugins.example.test/v1/index.json");
-    var handler = new StubHttpMessageHandler(new Dictionary<string, byte[]>
-    {
-        [indexUri.AbsoluteUri] =
-            """{"packages":["GreetingPlugin.plugin.dll","nested/TimePlugin.plugin.dll"]}"""u8.ToArray(),
-        ["https://plugins.example.test/v1/GreetingPlugin.plugin.dll"] = greetingBytes,
-        ["https://plugins.example.test/v1/nested/TimePlugin.plugin.dll"] = timeBytes
-    });
-    using var httpClient = new HttpClient(handler);
-    var source = new HttpPluginPackageSource(httpClient, indexUri);
-
-    var packages = await source.DownloadPackagesAsync();
-
-    Assert.SequenceEqual(
-        new[] { "GreetingPlugin", "TimePlugin" },
-        packages.Select(package => package.Id).ToArray());
-    Assert.SequenceEqual(greetingBytes, packages[0].AssemblyBytes);
-    Assert.SequenceEqual(timeBytes, packages[1].AssemblyBytes);
-    Assert.Equal(
-        "https://plugins.example.test/v1/nested/TimePlugin.plugin.dll",
-        packages[1].SourcePath);
-    Assert.SequenceEqual(
-        new[]
-        {
-            indexUri.AbsoluteUri,
-            "https://plugins.example.test/v1/GreetingPlugin.plugin.dll",
-            "https://plugins.example.test/v1/nested/TimePlugin.plugin.dll"
-        },
-        handler.RequestUris);
-}
-
-static Task RemoteFeedOptionsAreValidated()
-{
-    var options = HostOptions.Parse(
-        new[] { "--feed-url", "https://plugins.example.test/v1/index.json", "--auto" });
-
-    Assert.True(options.IsValid, options.ErrorMessage);
-    Assert.Equal(new Uri("https://plugins.example.test/v1/index.json"), options.PluginFeedUrl);
-    Assert.True(options.AutoLoad, "Параметр --auto должен сочетаться с удаленным feed.");
-
-    var unsupportedScheme = HostOptions.Parse(new[] { "--feed-url", "file:///tmp/index.json" });
-    Assert.False(unsupportedScheme.IsValid, "Для удаленного feed разрешены только HTTP(S) URL.");
-    Assert.Contains("HTTP", unsupportedScheme.ErrorMessage);
-
-    var conflictingSources = HostOptions.Parse(
-        new[] { "--feed", "/tmp/plugins", "--feed-url", "https://plugins.example.test/index.json" });
-    Assert.False(conflictingSources.IsValid, "Нельзя одновременно задавать локальный и удаленный feed.");
-    Assert.Contains("одновременно", conflictingSources.ErrorMessage);
 
     return Task.CompletedTask;
 }
@@ -349,30 +290,6 @@ sealed class MutablePluginPackageSource(IReadOnlyList<PluginPackage> packages) :
 
     public Task<IReadOnlyList<PluginPackage>> DownloadPackagesAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult(Packages);
-}
-
-sealed class StubHttpMessageHandler(IReadOnlyDictionary<string, byte[]> responses) : HttpMessageHandler
-{
-    public List<string> RequestUris { get; } = [];
-
-    protected override Task<HttpResponseMessage> SendAsync(
-        HttpRequestMessage request,
-        CancellationToken cancellationToken)
-    {
-        var requestUri = request.RequestUri?.AbsoluteUri
-            ?? throw new InvalidOperationException("Тестовый HTTP запрос должен содержать абсолютный URL.");
-        RequestUris.Add(requestUri);
-
-        var response = responses.TryGetValue(requestUri, out var content)
-            ? new HttpResponseMessage(System.Net.HttpStatusCode.OK)
-            {
-                Content = new ByteArrayContent(content)
-            }
-            : new HttpResponseMessage(System.Net.HttpStatusCode.NotFound);
-        response.RequestMessage = request;
-
-        return Task.FromResult(response);
-    }
 }
 
 static class Assert
