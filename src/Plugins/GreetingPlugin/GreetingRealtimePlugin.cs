@@ -5,13 +5,26 @@ namespace GreetingPlugin;
 
 public sealed class GreetingRealtimePlugin : IRealtimePlugin
 {
+    private bool _isReady;
+
     public string Id => "greeting";
 
     public string DisplayName => "Приветствие";
 
     public string Description => "Демонстрационный UI модуль приветствия, который появляется только после загрузки библиотеки.";
 
+    public bool IsReady => _isReady;
+
+    public ValueTask ConnectAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        _isReady = true;
+        return ValueTask.CompletedTask;
+    }
+
     public IPluginUiModule CreateUiModule() => new GreetingUiModule();
+
+    public void Dispose() => _isReady = false;
 }
 
 internal sealed class GreetingUiModule : IPluginUiModule

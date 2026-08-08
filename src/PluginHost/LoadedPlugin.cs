@@ -6,19 +6,20 @@ namespace TestNetAssemblyLink.PluginHost;
 public sealed class LoadedPlugin : IDisposable
 {
     private AssemblyLoadContext? _loadContext;
-    private IRealtimePlugin? _instance;
+    private IPlugin? _instance;
     private IPluginUiModule? _uiModule;
 
     public LoadedPlugin(
         PluginPackage package,
-        IRealtimePlugin instance,
-        IPluginUiModule uiModule,
+        IPlugin instance,
+        IPluginUiModule? uiModule,
         string assemblyName,
         AssemblyLoadContext loadContext)
     {
         Package = package;
         AssemblyName = assemblyName;
         PluginId = instance.Id;
+        DisplayName = instance.DisplayName;
         _instance = instance;
         _uiModule = uiModule;
         _loadContext = loadContext;
@@ -28,17 +29,29 @@ public sealed class LoadedPlugin : IDisposable
 
     public string PluginId { get; }
 
-    public IRealtimePlugin Instance =>
+    public string DisplayName { get; }
+
+    public IPlugin Instance =>
         Volatile.Read(ref _instance) ?? throw new ObjectDisposedException(nameof(LoadedPlugin));
 
-    public IPluginUiModule UiModule =>
-        Volatile.Read(ref _uiModule) ?? throw new ObjectDisposedException(nameof(LoadedPlugin));
+    public IPluginUiModule? UiModule
+    {
+        get
+        {
+            _ = Instance;
+            return Volatile.Read(ref _uiModule);
+        }
+    }
 
     public string AssemblyName { get; }
 
     public bool IsDisposed => Volatile.Read(ref _loadContext) is null;
 
-    public UiSurface Render() => UiModule.Render();
+    public bool HasUi => !IsDisposed && Volatile.Read(ref _uiModule) is not null;
+
+    public UiSurface Render() =>
+        UiModule?.Render()
+        ?? throw new InvalidOperationException($"Плагин `{PluginId}` не предоставляет UI-модуль.");
 
     public void Dispose()
     {

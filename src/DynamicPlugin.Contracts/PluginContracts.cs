@@ -1,10 +1,18 @@
 namespace DynamicPlugin.Contracts;
 
-public interface IRealtimePlugin
+public interface IPlugin : IDisposable
 {
     string Id { get; }
 
     string DisplayName { get; }
+
+    bool IsReady { get; }
+
+    ValueTask ConnectAsync(CancellationToken cancellationToken = default);
+}
+
+public interface IRealtimePlugin : IPlugin
+{
 
     string Description { get; }
 

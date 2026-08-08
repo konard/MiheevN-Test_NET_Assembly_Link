@@ -4,13 +4,26 @@ namespace TimePlugin;
 
 public sealed class TimeRealtimePlugin : IRealtimePlugin
 {
+    private bool _isReady;
+
     public string Id => "time";
 
     public string DisplayName => "Время";
 
     public string Description => "Демонстрационный UI модуль времени, который подключается в реальном времени.";
 
+    public bool IsReady => _isReady;
+
+    public ValueTask ConnectAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        _isReady = true;
+        return ValueTask.CompletedTask;
+    }
+
     public IPluginUiModule CreateUiModule() => new TimeUiModule();
+
+    public void Dispose() => _isReady = false;
 }
 
 internal sealed class TimeUiModule : IPluginUiModule

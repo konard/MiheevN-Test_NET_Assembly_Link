@@ -23,11 +23,58 @@ public sealed class FilePluginPackageSource : IPluginPackageSource
         var packages = new List<PluginPackage>();
         foreach (var file in files)
         {
-            var bytes = await File.ReadAllBytesAsync(file, cancellationToken);
-            packages.Add(new PluginPackage(GetPackageId(file), Path.GetFullPath(file), bytes));
+            packages.Add(await ReadPackageAsync(file, cancellationToken).ConfigureAwait(false));
         }
 
         return packages;
+    }
+
+    public async Task<PluginPackage?> DownloadPackageAsync(
+        string packageId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(packageId);
+
+        if (!Directory.Exists(_feedDirectory))
+        {
+            return null;
+        }
+
+        var file = Directory
+            .EnumerateFiles(_feedDirectory, "*.plugin.dll", SearchOption.TopDirectoryOnly)
+            .SingleOrDefault(candidate =>
+                string.Equals(GetPackageId(candidate), packageId, StringComparison.OrdinalIgnoreCase));
+
+        return file is null
+            ? null
+            : await ReadPackageAsync(file, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<PluginPackage> ReadPackageAsync(
+        string file,
+        CancellationToken cancellationToken)
+    {
+        var packageId = GetPackageId(file);
+        var assemblyBytes = await File.ReadAllBytesAsync(file, cancellationToken).ConfigureAwait(false);
+        var dependencyDirectory = Path.Combine(
+            Path.GetDirectoryName(file) ?? string.Empty,
+            $"{packageId}.dependencies");
+        var privateAssemblies = new List<PluginPrivateAssembly>();
+
+        if (Directory.Exists(dependencyDirectory))
+        {
+            foreach (var dependencyFile in Directory
+                         .EnumerateFiles(dependencyDirectory, "*.dll", SearchOption.TopDirectoryOnly)
+                         .Order(StringComparer.OrdinalIgnoreCase))
+            {
+                privateAssemblies.Add(new PluginPrivateAssembly(
+                    Path.GetFileNameWithoutExtension(dependencyFile),
+                    Path.GetFullPath(dependencyFile),
+                    await File.ReadAllBytesAsync(dependencyFile, cancellationToken).ConfigureAwait(false)));
+            }
+        }
+
+        return new PluginPackage(packageId, Path.GetFullPath(file), assemblyBytes, privateAssemblies);
     }
 
     private static string GetPackageId(string file)

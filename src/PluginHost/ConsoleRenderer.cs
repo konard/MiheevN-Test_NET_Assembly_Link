@@ -15,6 +15,7 @@ public static class ConsoleRenderer
         Console.WriteLine();
         Console.WriteLine("Интерактивные команды:");
         Console.WriteLine("  load                 - атомарно обновить плагины из feed");
+        Console.WriteLine("  load <package-id>    - загрузить или заменить один пакет");
         Console.WriteLine("  unload <plugin-id>   - выгрузить один плагин");
         Console.WriteLine("  unload-all           - выгрузить все плагины");
         Console.WriteLine("  exit                 - завершить процесс");
@@ -41,10 +42,17 @@ public static class ConsoleRenderer
 
         foreach (var loadedPlugin in loadedPlugins)
         {
+            if (!loadedPlugin.HasUi)
+            {
+                Console.WriteLine();
+                Console.WriteLine($"[{loadedPlugin.DisplayName}] lifecycle-модуль `{loadedPlugin.PluginId}` готов (без UI).");
+                continue;
+            }
+
             var surface = loadedPlugin.Render();
 
             Console.WriteLine();
-            Console.WriteLine($"[{loadedPlugin.Instance.DisplayName}] {surface.Title}");
+            Console.WriteLine($"[{loadedPlugin.DisplayName}] {surface.Title}");
             Console.WriteLine(surface.Summary);
 
             foreach (var row in surface.Rows)

@@ -65,11 +65,22 @@ public static class HostApplication
                 switch (commandName)
                 {
                     case "":
-                    case "load":
                     case "reload":
                         Console.WriteLine("Скачивание пакетов в память и подключение UI модулей...");
                         var loadedPlugins = await catalog.RefreshAsync(cancellationToken);
                         ConsoleRenderer.RenderLoadedPlugins(loadedPlugins);
+                        break;
+
+                    case "load" when commandParts.Length == 2:
+                        Console.WriteLine($"Загрузка пакета `{commandParts[1]}` в память...");
+                        var loadedPlugin = await catalog.LoadOrReplaceAsync(commandParts[1], cancellationToken);
+                        Console.WriteLine($"Плагин `{loadedPlugin.PluginId}` загружен или заменен.");
+                        break;
+
+                    case "load":
+                        Console.WriteLine("Скачивание пакетов в память и подключение модулей...");
+                        var refreshedPlugins = await catalog.RefreshAsync(cancellationToken);
+                        ConsoleRenderer.RenderLoadedPlugins(refreshedPlugins);
                         break;
 
                     case "unload" when commandParts.Length == 2:
@@ -101,7 +112,7 @@ public static class HostApplication
                         return 0;
 
                     default:
-                        Console.WriteLine("Неизвестная команда. Доступны: load, unload <plugin-id>, unload-all, help, exit.");
+                        Console.WriteLine("Неизвестная команда. Доступны: load [package-id], unload <plugin-id>, unload-all, help, exit.");
                         break;
                 }
             }

@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\PluginHost\PluginHost.csproj" />
     <ProjectReference Include="..\..\src\DynamicPlugin.Contracts\DynamicPlugin.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Plugins\DependencyPlugin\DependencyPlugin.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <ProjectReference Include="..\..\src\Plugins\GreetingPlugin\GreetingPlugin.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <ProjectReference Include="..\..\src\Plugins\TimePlugin\TimePlugin.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
   </ItemGroup>

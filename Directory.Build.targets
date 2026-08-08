@@ -5,10 +5,24 @@
   </PropertyGroup>
 
   <Target Name="CopyDynamicPluginToFeed" AfterTargets="Build" Condition="'$(IsDynamicPlugin)' == 'true' and '$(TargetPath)' != ''">
+    <ItemGroup>
+      <PluginPrivateDependency
+        Include="@(ReferenceCopyLocalPaths)"
+        Condition="'%(Extension)' == '.dll' and '%(Filename)' != 'DynamicPlugin.Contracts'" />
+    </ItemGroup>
+
     <MakeDir Directories="$(PluginFeedDirectory)" />
     <Copy
       SourceFiles="$(TargetPath)"
       DestinationFiles="$(PluginFeedDirectory)/$(AssemblyName).plugin.dll"
       SkipUnchangedFiles="true" />
+    <MakeDir
+      Directories="$(PluginFeedDirectory)/$(AssemblyName).dependencies"
+      Condition="'@(PluginPrivateDependency)' != ''" />
+    <Copy
+      SourceFiles="@(PluginPrivateDependency)"
+      DestinationFiles="@(PluginPrivateDependency->'$(PluginFeedDirectory)/$(AssemblyName).dependencies/%(Filename)%(Extension)')"
+      SkipUnchangedFiles="true"
+      Condition="'@(PluginPrivateDependency)' != ''" />
   </Target>
 </Project>
